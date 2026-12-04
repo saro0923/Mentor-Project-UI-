@@ -194,11 +194,35 @@ const normalizeProject = (source: JsonRecord, index: number): Project => {
   };
 };
 
+const API_ORIGIN = "https://api.k12hunar.com";
+const RETRYABLE_STATUS = new Set([408, 425, 429, 500, 502, 503, 504]);
+const REQUEST_TIMEOUT_MS = 8000;
+const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
+// The Vercel proxy (/api/v1 -> api.k12hunar.com) often answers 502 or stalls, so the API is called directly first.
+// If the browser blocks that (CORS, e.g. on localhost) or it fails, the proxy is used as the backup, then direct once more.
+// Real 4xx answers (e.g. 404) are not retried.
 const fetchCollection = async (endpoint: string): Promise<JsonRecord[]> => {
-  const response = await fetch(endpoint, { headers: { Accept: "application/json" } });
-  if (!response.ok) throw new Error(`Request failed (${response.status})`);
-  const payload: unknown = await response.json();
-  return findArray(payload);
+  const attempts = [`${API_ORIGIN}${endpoint}`, endpoint, `${API_ORIGIN}${endpoint}`];
+  let lastError: Error = new Error("Unable to reach the server.");
+  for (let index = 0; index < attempts.length; index += 1) {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    let retry = true;
+    try {
+      const response = await fetch(attempts[index], { headers: { Accept: "application/json" }, signal: controller.signal });
+      if (response.ok) return findArray(await response.json());
+      lastError = new Error(`Request failed (${response.status})`);
+      retry = RETRYABLE_STATUS.has(response.status);
+    } catch (error) {
+      lastError = controller.signal.aborted ? new Error("Request timed out") : error instanceof Error ? error : lastError;
+    } finally {
+      window.clearTimeout(timer);
+    }
+    if (!retry) break;
+    if (index < attempts.length - 1) await wait(400 * (index + 1));
+  }
+  throw lastError;
 };
 
 const compactFee = (value: string): string => {
