@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   BadgeCheck,
   BookOpen,
-  Briefcase,
   CalendarCheck,
   CalendarDays,
   Check,
@@ -16,7 +15,6 @@ import {
   Layers3,
   Lightbulb,
   LoaderCircle,
-  MapPin,
   Menu,
   Palette,
   Search,
@@ -338,6 +336,64 @@ function App() {
     if (mentor) setSelectedMentor(mentor);
   };
 
+  // Browser history: every screen has its own hash URL (#/, #/mentors, #/projects/<id>,
+  // #/mentors/<id>), so the Back and Forward buttons move between screens instead of leaving the site.
+  const routeHash = () =>
+    selectedMentor ? `#/mentors/${encodeURIComponent(selectedMentor.id)}`
+    : selectedProject ? `#/projects/${encodeURIComponent(selectedProject.id)}`
+    : activeView === "mentors" ? "#/mentors" : "#/";
+
+  const applyRoute = (hash: string) => {
+    const [section, id] = hash.replace(/^#\/?/, "").split("/").filter(Boolean).map((part) => { try { return decodeURIComponent(part); } catch { return part; } });
+    setDialog(null);
+    setMobileMenuOpen(false);
+    if (section === "mentors") {
+      setActiveView("mentors");
+      setSelectedMentor(id ? mentors.find((mentor) => mentor.id === id) ?? null : null);
+      if (!id) setSelectedProject(null);
+    } else if (section === "projects" && id) {
+      setActiveView("projects");
+      setSelectedMentor(null);
+      setSelectedProject(projects.find((project) => project.id === id) ?? null);
+      setActiveTab("Overview");
+    } else {
+      setActiveView("projects");
+      setSelectedMentor(null);
+      setSelectedProject(null);
+    }
+    window.scrollTo({ top: 0 });
+  };
+
+  const [routeReady, setRouteReady] = useState(false);
+  const firstSync = useRef(true);
+
+  // Open the screen named in the address bar once the data it needs has loaded.
+  useEffect(() => {
+    if (loading || routeReady) return;
+    applyRoute(window.location.hash);
+    setRouteReady(true);
+  }, [loading, routeReady]);
+
+  // Back and Forward buttons.
+  useEffect(() => {
+    const onPop = () => applyRoute(window.location.hash);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [projects, mentors]);
+
+  // Add a history entry whenever the visible screen changes.
+  useEffect(() => {
+    if (!routeReady) return;
+    const next = routeHash();
+    const current = window.location.hash;
+    const same = current === next || (next === "#/" && (current === "" || current === "#"));
+    if (!same) {
+      if (firstSync.current) window.history.replaceState(null, "", next);
+      else window.history.pushState(null, "", next);
+    }
+    firstSync.current = false;
+  }, [routeReady, activeView, selectedProject, selectedMentor]);
+
   const tabs: TabName[] = ["Overview"];
   if (selectedProject?.skills.length) tabs.push("What you'll learn");
   if (selectedProject?.eligibility.length) tabs.push("Eligibility");
@@ -372,7 +428,9 @@ function App() {
             mentor={selectedMentor}
             projects={projectsOf(selectedMentor, projects)}
             verified={isMentorVerified(selectedMentor, projects)}
+            others={mentors.filter((mentor) => mentor.id !== selectedMentor.id).slice(0, 5)}
             onBack={() => setSelectedMentor(null)}
+            onMentor={setSelectedMentor}
             onProject={(project) => { setSelectedMentor(null); openProject(project); }}
             onRequest={() => setDialog("support")}
           />
@@ -555,7 +613,6 @@ function ProjectCard({
   );
 }
 
-const SHORT_FACT = 32;
 const projectsOf = (mentor: Mentor, projects: Project[]) =>
   projects.filter((project) => project.mentorId === mentor.id || (mentor.name && project.mentorName.toLowerCase() === mentor.name.toLowerCase()));
 // The mentors endpoint has no verified flag; the projects endpoint does (mentorVerified), so use that.
@@ -588,15 +645,13 @@ function MentorDirectory({
       <div className="mentor-directory-wrap">
         <div className="mentor-directory-heading">
           <div>
-            <div className="eyebrow eyebrow-dark">THE PEOPLE BEHIND THE PROJECTS</div>
-            <h1>Good people to<br /><span>learn from.</span></h1>
-            <p>Meet the mentors who turn curiosity into confidence. Find your guide, explore what they teach, and get to know their work.</p>
+            <h1>Mentors</h1>
+            <p>See what each mentor teaches and which projects they lead.</p>
           </div>
-          <div className="mentor-count"><span>{loading ? "—" : String(visibleMentors.length).padStart(2, "0")}</span><small>MENTORS<br />TO MEET</small></div>
         </div>
 
         <div className="mentor-directory-toolbar">
-          <div><span className="directory-live-dot" /> K12 HUNAR MENTOR COMMUNITY <span className="directory-count-label">{loading ? "UPDATING" : `${mentors.length} PROFILES`}</span></div>
+          <p className="directory-count">{loading ? "Loading mentors" : `${visibleMentors.length} ${visibleMentors.length === 1 ? "mentor" : "mentors"}`}</p>
           <label className="search-field">
             <Search size={17} />
             <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search mentors" aria-label="Search mentors" />
@@ -626,39 +681,28 @@ function MentorDirectory({
               const mentorProjects = projectsOf(mentor, projects);
               const role = mentor.qualification;
               const verified = isMentorVerified(mentor, projects);
-              const facts: { icon: typeof MapPin; value: string }[] = [
-                mentor.location ? { icon: MapPin, value: mentor.location } : null,
-                mentor.experience && mentor.experience.length <= SHORT_FACT ? { icon: Briefcase, value: mentor.experience } : null,
-              ].filter((item): item is { icon: typeof MapPin; value: string } => Boolean(item));
               return (
-                <article className="mc-card" key={mentor.id} onClick={() => onOpen(mentor)}>
-                  <div className="mc-top">
-                    <span className="mc-avatar">
+                <article className="mk-card" key={mentor.id} onClick={() => onOpen(mentor)}>
+                  <div className="mk-top">
+                    <span className="mk-photo">
                       {mentor.photo ? <img src={mentor.photo} alt="" /> : <span>{mentor.name.split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase()}</span>}
                     </span>
-                    <div className="mc-id">
-                      <h2>{mentor.name}{verified && <BadgeCheck size={18} aria-label="Verified mentor" />}</h2>
+                    <div className="mk-id">
+                      <h2>{mentor.name}{verified && <BadgeCheck size={16} aria-label="Verified mentor" />}</h2>
                       {role && <p>{role}</p>}
                     </div>
                   </div>
-                  {facts.length > 0 && <ul className="mc-facts">{facts.map((fact) => <li key={fact.value}><fact.icon size={14} />{fact.value}</li>)}</ul>}
-                  {mentor.bio && <p className="mc-bio">{mentor.bio}</p>}
-                  {mentor.expertise.length > 0 && (
-                    <ul className="mc-tags">
-                      {mentor.expertise.slice(0, 3).map((tag) => <li key={tag}>{tag}</li>)}
-                      {mentor.expertise.length > 3 && <li className="mc-more">+{mentor.expertise.length - 3} more</li>}
-                    </ul>
-                  )}
-                  <div className="mc-foot">
-                    <span><Layers3 size={15} />{mentorProjects.length} {mentorProjects.length === 1 ? "project" : "projects"}</span>
-                    <button aria-label={`View ${mentor.name}'s profile`}>View profile <ArrowRight size={15} /></button>
-                  </div>
+                  <dl className="mk-facts">
+                    {mentor.location && <div><dt>Based in</dt><dd>{mentor.location}</dd></div>}
+                    <div><dt>Projects</dt><dd>{mentorProjects.length}</dd></div>
+                    {mentor.expertise.length > 0 && <div className="mk-wide"><dt>Expertise</dt><dd>{mentor.expertise.slice(0, 3).join(", ")}{mentor.expertise.length > 3 ? ` +${mentor.expertise.length - 3}` : ""}</dd></div>}
+                  </dl>
+                  <button className="mk-link" aria-label={`View ${mentor.name}'s profile`}>View profile <ArrowRight size={15} /></button>
                 </article>
               );
             })}
           </div>
         )}
-        <div className="projects-footer"><span>MENTORSHIP, MADE PERSONAL</span><span>GOOD WORK STARTS WITH GOOD GUIDANCE <ArrowRight size={14} /></span></div>
       </div>
     </section>
   );
@@ -758,7 +802,7 @@ function ProjectDetails({
         <div className="detail-info-bar">
           <div className="detail-duration">
             <strong>{durationWeeks ?? duration}</strong>
-            {durationWeeks && <span>weeks online classes with career support</span>}
+            {durationWeeks && <span>weeks</span>}
           </div>
           {(project.startDate || project.weeklyCommitment) && (
             <div className="detail-info-item">
@@ -938,7 +982,7 @@ function OverviewContent({ project }: { project: Project }) {
         <aside className="pro-panel">
           {hasMix && (
             <section className="pro-panel-section">
-              <h4>Learn it. Then make it.</h4>
+              <h4>Theory and hands-on</h4>
               <div className="pro-mix" role="img" aria-label={`${project.theory}% theory, ${project.handsOn}% hands-on`}><span style={{ width: `${project.theory}%` }} /><i style={{ width: `${project.handsOn}%` }} /></div>
               <div className="pro-mix-legend"><span><i className="dot-theory" />{project.theory}% Theory</span><span><i className="dot-hands" />{project.handsOn}% Hands-on</span></div>
             </section>
@@ -961,7 +1005,7 @@ function OverviewContent({ project }: { project: Project }) {
           ))}
           {project.highlights.length > 0 && (
             <section className="pro-panel-section">
-              <h4>What makes it worth it</h4>
+              <h4>Highlights</h4>
               <CheckList items={project.highlights} />
             </section>
           )}
@@ -989,7 +1033,7 @@ function OutcomeContent({ skills }: { skills: string[] }) {
 function EligibilityContent({ items, onSupport }: { items: string[]; onSupport: () => void }) {
   return (
     <div className="pro-page">
-      <SectionHead title="A good fit if…" />
+      <SectionHead title="Who this is for" />
       <CheckList items={items} />
       <div className="pro-help"><BookOpen size={18} /><span>Not sure if this is right for you? <button onClick={onSupport}>Talk to our team</button> and we'll help you figure it out.</span></div>
     </div>
@@ -1010,146 +1054,117 @@ function Avatar({ name, photo, size = "small" }: { name: string; photo?: string;
   return <span className={`avatar avatar-${size}`}>{photo ? <img src={photo} alt="" /> : <span>{initials}</span>}</span>;
 }
 
-function MentorProfilePage({ mentor, projects, verified, onBack, onProject, onRequest }: { mentor: Mentor; projects: Project[]; verified: boolean; onBack: () => void; onProject: (project: Project) => void; onRequest: () => void }) {
-  const [activeSection, setActiveSection] = useState("");
+function MentorProfilePage({ mentor, projects, verified, others, onBack, onMentor, onProject, onRequest }: { mentor: Mentor; projects: Project[]; verified: boolean; others: Mentor[]; onBack: () => void; onMentor: (mentor: Mentor) => void; onProject: (project: Project) => void; onRequest: () => void }) {
+  const [showAllSkills, setShowAllSkills] = useState(false);
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => { if (event.key === "Escape") onBack(); };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
   }, [onBack]);
 
-  const first = mentor.name.split(/\s+/)[0];
-  const initials = mentor.name.split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase();
-  // Every value below comes straight from the mentors / projects API. Short values go in the header, long ones in "Background".
-  const shortQualification = mentor.qualification && mentor.qualification.length <= 70;
-  const shortExperience = mentor.experience && mentor.experience.length <= SHORT_FACT;
-  const glance: { label: string; value: string }[] = [
-    shortExperience ? { label: "Experience", value: mentor.experience } : null,
+  const initialsOf = (name: string) => name.split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase();
+  // Every value below comes straight from the mentors / projects API. Short values sit in the side column, long ones get a row.
+  const headline = mentor.qualification;
+  const facts: { label: string; value: string }[] = [
     mentor.location ? { label: "Based in", value: mentor.location } : null,
     projects.length > 0 ? { label: "Projects led", value: String(projects.length) } : null,
   ].filter((item): item is { label: string; value: string } => Boolean(item));
-  const background = [
-    mentor.qualification && !shortQualification ? { label: "Qualification", value: mentor.qualification } : null,
-    mentor.experience && !shortExperience ? { label: "Experience", value: mentor.experience } : null,
-  ].filter((item): item is { label: string; value: string } => Boolean(item));
-  const heroTags = mentor.expertise.slice(0, 4);
-  const sections = [
-    mentor.bio ? { id: "about", label: "About" } : null,
-    mentor.expertise.length > 0 || mentor.helpAreas.length > 0 ? { id: "expertise", label: "Expertise" } : null,
-    background.length > 0 ? { id: "background", label: "Background" } : null,
-    projects.length > 0 ? { id: "projects", label: `Projects (${projects.length})` } : null,
-  ].filter((item): item is { id: string; label: string } => Boolean(item));
-  const sectionKey = sections.map((item) => item.id).join(",");
-
-  useEffect(() => {
-    const targets = sectionKey.split(",").map((id) => document.getElementById(`mp3-${id}`)).filter((node): node is HTMLElement => Boolean(node));
-    if (targets.length === 0 || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver((entries) => {
-      const visible = entries.filter((entry) => entry.isIntersecting).sort((x, y) => x.boundingClientRect.top - y.boundingClientRect.top)[0];
-      if (visible) setActiveSection(visible.target.id.replace("mp3-", ""));
-    }, { rootMargin: "-140px 0px -55% 0px" });
-    targets.forEach((node) => observer.observe(node));
-    return () => observer.disconnect();
-  }, [sectionKey]);
-
-  const goTo = (id: string) => document.getElementById(`mp3-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const skills = mentor.expertise;
+  const visibleSkills = showAllSkills ? skills : skills.slice(0, 8);
 
   return (
-    <section className="mp3">
-      <div className="mp3-wrap">
-        <button className="mp3-back" onClick={onBack}><ArrowLeft size={17} /> Back to mentors</button>
+    <section className="mpf">
+      <div className="mpf-wrap">
+        <button className="mpf-back" onClick={onBack}><ArrowLeft size={16} /> Back to mentors</button>
 
-        <header className="mp3-hero">
-          <span className="mp3-photo">
-            {mentor.photo ? <img src={mentor.photo} alt={mentor.name} /> : <span aria-hidden="true">{initials}</span>}
-          </span>
-          <div className="mp3-id">
-            {verified && <span className="mp3-verified"><BadgeCheck size={15} /> Verified mentor</span>}
-            <h1>{mentor.name}</h1>
-            {shortQualification && <p className="mp3-cred">{mentor.qualification}</p>}
-            {mentor.location && <p className="mp3-loc"><MapPin size={16} />{mentor.location}</p>}
-            {heroTags.length > 0 && (
-              <ul className="mp3-tags">
-                {heroTags.map((tag) => <li key={tag}>{tag}</li>)}
-                {mentor.expertise.length > heroTags.length && <li className="mp3-more"><button onClick={() => goTo("expertise")}>+{mentor.expertise.length - heroTags.length} more</button></li>}
-              </ul>
-            )}
+        <div className="mpf-layout">
+          <div className="mpf-photo">
+            {mentor.photo ? <img src={mentor.photo} alt={mentor.name} /> : <span aria-hidden="true">{initialsOf(mentor.name)}</span>}
           </div>
-          {glance.length > 0 && (
-            <dl className="mp3-glance" aria-label="At a glance">
-              {glance.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
-            </dl>
-          )}
-        </header>
 
-        {sections.length > 1 && (
-          <nav className="mp3-nav" aria-label="Profile sections">
-            {sections.map((item) => (
-              <button key={item.id} className={activeSection === item.id ? "is-active" : ""} aria-current={activeSection === item.id ? "true" : undefined} onClick={() => goTo(item.id)}>{item.label}</button>
-            ))}
-          </nav>
-        )}
+          <header className="mpf-head">
+            <div>
+              <h1>{mentor.name}{verified && <BadgeCheck size={24} aria-label="Verified mentor" />}</h1>
+              {headline && <p className={headline.length > 60 ? "is-long" : undefined}>{headline}</p>}
+              {mentor.experience && <div className="mpf-exp"><span>Experience</span><p>{mentor.experience}</p></div>}
+            </div>
+            {skills.length > 0 && <ul className="mpf-tags mpf-head-tags">{skills.slice(0, 4).map((skill) => <li key={skill}>{skill}</li>)}{skills.length > 4 && <li className="mpf-more-tag">+{skills.length - 4} more</li>}</ul>}
+          </header>
 
-        <div className="mp3-body">
-          <div className="mp3-main">
+          <aside className="mpf-side">
+            <button className="mpf-cta" onClick={onRequest}>Request mentorship</button>
+            {facts.length > 0 && (
+              <dl className="mpf-facts">
+                {facts.map((fact) => <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}
+              </dl>
+            )}
+          </aside>
+
+          <div className="mpf-body">
             {mentor.bio && (
-              <section className="mp3-section" id="mp3-about">
-                <h2>About {first}</h2>
-                <p className="mp3-about">{mentor.bio}</p>
+              <section className="mpf-row">
+                <h2>About</h2>
+                <p className="mpf-about">{mentor.bio}</p>
               </section>
             )}
-            {(mentor.expertise.length > 0 || mentor.helpAreas.length > 0) && (
-              <section className="mp3-section" id="mp3-expertise">
-                <h2>Expertise</h2>
-                {mentor.expertise.length > 0 && <ul className="mp3-chips">{mentor.expertise.map((item) => <li key={item}>{item}</li>)}</ul>}
-                {mentor.helpAreas.length > 0 && (
-                  <>
-                    <h3>Can help students with</h3>
-                    <ul className="mp3-chips">{mentor.helpAreas.map((item) => <li key={item}>{item}</li>)}</ul>
-                  </>
-                )}
-              </section>
-            )}
-            {background.length > 0 && (
-              <section className="mp3-section" id="mp3-background">
-                <h2>Background</h2>
-                <dl className="mp3-bg">{background.map((row) => <div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>
-              </section>
-            )}
-            {projects.length > 0 && (
-              <section className="mp3-section" id="mp3-projects">
-                <h2>Projects led by {first}</h2>
-                <div className="mp3-projects">
-                  {projects.map((project) => (
-                    <button className="mp3-project" key={project.id} onClick={() => onProject(project)}>
-                      <span className="mp3-project-img">{project.image ? <img src={project.image} alt="" /> : <Layers3 size={28} />}</span>
-                      <span className="mp3-project-body">
-                        {project.category && <small>{project.category}</small>}
-                        <strong>{project.title}</strong>
-                        <span className="mp3-project-meta">
-                          {project.duration && <span>{project.duration}</span>}
-                          <span>{compactFee(project.fee)}</span>
-                          {project.seats && <span>{project.seats} seats left</span>}
-                        </span>
-                        <span className="mp3-project-link">View project <ArrowRight size={15} /></span>
-                      </span>
-                    </button>
-                  ))}
+            {skills.length > 4 && (
+              <section className="mpf-row">
+                <h2>All expertise</h2>
+                <div>
+                  <ul className="mpf-tags">{visibleSkills.map((skill) => <li key={skill}>{skill}</li>)}</ul>
+                  {skills.length > 8 && <button className="mpf-toggle" onClick={() => setShowAllSkills((show) => !show)}>{showAllSkills ? "Show fewer" : `Show all ${skills.length}`}</button>}
                 </div>
               </section>
             )}
+            {mentor.helpAreas.length > 0 && (
+              <section className="mpf-row">
+                <h2>Can help with</h2>
+                <ul className="mpf-tags">{mentor.helpAreas.map((area) => <li key={area}>{area}</li>)}</ul>
+              </section>
+            )}
+            {projects.length > 0 && (
+              <section className="mpf-row">
+                <h2>Projects</h2>
+                <ul className="mpf-projects">
+                  {projects.map((project) => (
+                    <li key={project.id}>
+                      <button onClick={() => onProject(project)}>
+                        <span className="mpf-project-img">{project.image ? <img src={project.image} alt="" /> : <Layers3 size={24} />}</span>
+                        <span className="mpf-project-body">
+                          <strong>{project.title}</strong>
+                          {project.category && <span>{project.category}</span>}
+                          <span className="mpf-project-meta">
+                            {project.duration && <span>{project.duration}</span>}
+                            <span>{compactFee(project.fee)}</span>
+                            {project.seats && <span className="mpf-seats"><i />{project.seats} seats left</span>}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
           </div>
-
-          <aside className="mp3-request">
-            <h2>Learn with {first}</h2>
-            <p>Share your goals and preferred time to get started. You don't need a polished question.</p>
-            <button className="cta-button" onClick={onRequest}><span>Request mentorship</span><ArrowRight size={18} strokeWidth={2.4} /></button>
-            {verified && <small><Check size={14} strokeWidth={3} /> Verified K12 Hunar mentor</small>}
-          </aside>
         </div>
-      </div>
 
-      <div className="mp3-sticky"><button className="cta-button" onClick={onRequest}><span>Request mentorship</span><ArrowRight size={18} strokeWidth={2.4} /></button></div>
+        {others.length > 0 && (
+          <section className="mpf-more">
+            <h2>More mentors</h2>
+            <ul>
+              {others.slice(0, 3).map((other) => (
+                <li key={other.id}>
+                  <button onClick={() => onMentor(other)}>
+                    <span className="mpf-mini">{other.photo ? <img src={other.photo} alt="" /> : <span>{initialsOf(other.name)}</span>}</span>
+                    <span className="mpf-mini-body"><strong>{other.name}</strong>{other.qualification && <span>{other.qualification}</span>}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+      <div className="mpf-sticky"><button className="mpf-cta" onClick={onRequest}>Request mentorship</button></div>
     </section>
   );
 }
@@ -1165,9 +1180,8 @@ function ActionDialog({ mode, project, onClose }: { mode: "apply" | "support"; p
       <section className="action-dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
         <button className="dialog-close" aria-label="Close" onClick={onClose}><X size={18} /></button>
         <span className="dialog-icon">{mode === "apply" ? <Send size={20} /> : <Users size={20} />}</span>
-        <span className="eyebrow eyebrow-dark">{mode === "apply" ? "TAKE THE FIRST STEP" : "WE'RE HERE TO HELP"}</span>
-        <h2 id="dialog-title">{mode === "apply" ? "Your next big thing starts here." : "Let's figure it out together."}</h2>
-        <p>{mode === "apply" ? `You're interested in ${project?.title ?? "this project"}. Our team will help you with the next steps and answer any questions.` : "Tell us what you want to know and our learner support team will point you in the right direction."}</p>
+        <h2 id="dialog-title">{mode === "apply" ? "Apply to this project" : "Talk to our team"}</h2>
+        <p>{mode === "apply" ? `You're applying to ${project?.title ?? "this project"}. Our team will help you with the next steps and answer any questions.` : "Tell us what you want to know and our learner support team will point you in the right direction."}</p>
         <div className="dialog-contact">Connect with the K12 Hunar team for the next steps <ArrowUpRight size={15} /></div>
         <button className="dialog-done" onClick={onClose}>Got it <Check size={16} /></button>
       </section>
