@@ -13,7 +13,6 @@ import {
   Clock,
   Code2,
   Compass,
-  GraduationCap,
   Layers3,
   Lightbulb,
   Linkedin,
@@ -755,10 +754,10 @@ function MentorDirectory({
               return (
                 <article className="vc" key={mentor.id} style={{ "--cv": coverTone(mentor.id) } as React.CSSProperties} onClick={() => onOpen(mentor)}>
                   <div className="vc-photo"><PhotoImg src={mentor.photo} name={mentor.name} /></div>
-                  <div className="vc-body">
-                    <h2>{mentor.name}{verified && <BadgeCheck size={20} aria-label="Verified mentor" />}</h2>
-                    {mentor.qualification && <p className="vc-line"><GraduationCap size={16} /><span>{mentor.qualification}</span></p>}
-                    {mentor.experience && <p className="vc-line"><Briefcase size={16} /><span>{mentor.experience}</span></p>}
+                  <div className="vc-main">
+                    <h2>{mentor.name}{verified && <BadgeCheck size={19} aria-label="Verified mentor" />}</h2>
+                    {mentor.qualification && <p className="vc-qual">{mentor.qualification}</p>}
+                    {mentor.experience && <p className="vc-desc"><Briefcase size={16} /><span>{mentor.experience}</span></p>}
                     {mentor.expertise.length > 0 && (
                       <ul className="vc-tags">
                         {mentor.expertise.slice(0, 2).map((skill) => <li key={skill}>{skill}</li>)}
@@ -771,10 +770,10 @@ function MentorDirectory({
                         {mentor.mode && <span className={`vc-mode${mentor.mode === "Offline" ? " is-offline" : ""}`}><i />{mentor.mode}</span>}
                       </div>
                     )}
-                  </div>
-                  <div className="vc-foot">
-                    {mentor.linkedin && <LinkedInLink className="vc-li" href={mentor.linkedin} name={mentor.name} />}
-                    <button className="vc-view" aria-label={`View ${mentor.name}'s profile`}>View profile <ArrowRight size={16} /></button>
+                    <div className="vc-foot">
+                      {mentor.linkedin && <LinkedInLink className="vc-li" href={mentor.linkedin} name={mentor.name} />}
+                      <button className="vc-view" aria-label={`View ${mentor.name}'s profile`}>View profile <ArrowRight size={16} /></button>
+                    </div>
                   </div>
                 </article>
               );
