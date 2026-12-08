@@ -5,6 +5,7 @@ import {
   ArrowUpRight,
   BadgeCheck,
   BookOpen,
+  Briefcase,
   CalendarCheck,
   CalendarDays,
   Check,
@@ -12,8 +13,10 @@ import {
   Clock,
   Code2,
   Compass,
+  GraduationCap,
   Layers3,
   Lightbulb,
+  Linkedin,
   LoaderCircle,
   MapPin,
   Menu,
@@ -37,6 +40,8 @@ type Mentor = {
   qualification: string;
   experience: string;
   location: string;
+  linkedin: string;
+  mode: string;
   bio: string;
   expertise: string[];
   helpAreas: string[];
@@ -140,6 +145,8 @@ const normalizeMentor = (source: JsonRecord, index: number): Mentor => {
   return {
     id: text(firstValue(source, ["mentorProfileId", "id", "_id", "mentorId", "userId"]), `mentor-${index}`),
     name: text(firstValue(source, ["name", "fullName", "mentorName", "displayName"])),
+    linkedin: normalizeLinkedIn(text(firstValue(source, ["linkedinUrl", "linkedInUrl", "linkedin_url", "linkedinProfileUrl", "linkedinProfile", "linkedInProfile", "linkedin", "linkedIn"]))),
+    mode: normalizeMode(text(firstValue(source, ["mentoringMode", "mentorshipMode", "sessionMode", "availabilityMode", "mode", "availability"]))),
     photo: text(firstValue(source, ["profileImageUrl", "profilePhoto", "profilePicture", "photoUrl", "avatar", "imageUrl", "profileImage"])),
     designation: qualification,
     company: text(firstValue(source, ["company", "organization", "organisation", "companyName"])),
@@ -619,6 +626,63 @@ const projectsOf = (mentor: Mentor, projects: Project[]) =>
 // The mentors endpoint has no verified flag; the projects endpoint does (mentorVerified), so use that.
 const isMentorVerified = (mentor: Mentor, projects: Project[]) => mentor.verified || projectsOf(mentor, projects).some((project) => project.mentorVerified);
 
+function normalizeLinkedIn(value: string) {
+  const raw = value.trim();
+  if (!raw) return "";
+  try {
+    const url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+    const host = url.hostname.toLowerCase();
+    if (host !== "linkedin.com" && !host.endsWith(".linkedin.com")) return "";
+    url.protocol = "https:";
+    return url.toString();
+  } catch {
+    return "";
+  }
+}
+
+function normalizeMode(value: string) {
+  const lower = value.toLowerCase();
+  const online = /online|virtual|remote/.test(lower);
+  const offline = /offline|in[- ]?person|on[- ]?site/.test(lower);
+  if (online && offline) return "Online and offline";
+  if (online) return "Online";
+  if (offline) return "Offline";
+  return "";
+}
+
+function LinkedInLink({ href, name, label, className }: { href: string; name: string; label?: string; className?: string }) {
+  return (
+    <a className={className} href={href} target="_blank" rel="noopener noreferrer" aria-label={`${name} on LinkedIn`} title="LinkedIn profile" onClick={(event) => event.stopPropagation()}>
+      <Linkedin size={label ? 17 : 19} />{label}
+    </a>
+  );
+}
+
+function jumpTo(id: string) {
+  document.getElementById(id)?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+}
+
+function PhotoImg({ src, name }: { src?: string; name: string }) {
+  const [failed, setFailed] = useState(false);
+  const [position, setPosition] = useState("50% 25%");
+  useEffect(() => {
+    setFailed(false);
+    setPosition("50% 25%");
+  }, [src]);
+  const initials = name.split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase();
+  // Keep every photo centred sideways and keep faces in frame: the taller the photo,
+  // the more the crop leans towards the top, where faces usually are.
+  const handleLoad = (event: React.SyntheticEvent<HTMLImageElement>) => {
+    const { naturalWidth: width, naturalHeight: height } = event.currentTarget;
+    if (!width || !height) return;
+    const ratio = width / height;
+    setPosition(ratio < 0.8 ? "50% 15%" : ratio < 1.1 ? "50% 25%" : ratio < 1.5 ? "50% 35%" : "50% 40%");
+  };
+  return src && !failed
+    ? <img src={src} alt="" loading="lazy" decoding="async" style={{ objectPosition: position }} onLoad={handleLoad} onError={() => setFailed(true)} />
+    : <span aria-hidden="true">{initials}</span>;
+}
+
 const COVER_TONES = ["#065f46", "#0b5563", "#1f5a45", "#33524a"];
 function coverTone(id: string | number) {
   const text = String(id);
@@ -687,40 +751,30 @@ function MentorDirectory({
         ) : (
           <div className="mentor-directory-grid">
             {visibleMentors.map((mentor) => {
-              const mentorProjects = projectsOf(mentor, projects);
-              const role = mentor.qualification;
               const verified = isMentorVerified(mentor, projects);
               return (
-                <article className="mk-card" key={mentor.id} style={{ "--cv": coverTone(mentor.id) } as React.CSSProperties} onClick={() => onOpen(mentor)}>
-                  <div className="mk-cover" aria-hidden="true" />
-                  <span className="mk-photo">
-                    {mentor.photo ? <img src={mentor.photo} alt="" /> : <span>{mentor.name.split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase()}</span>}
-                  </span>
-                  <div className="mk-main">
-                    <h2>{mentor.name}{verified && <BadgeCheck size={17} aria-label="Verified mentor" />}</h2>
-                    {role && <p className="mk-role">{role}</p>}
+                <article className="vc" key={mentor.id} style={{ "--cv": coverTone(mentor.id) } as React.CSSProperties} onClick={() => onOpen(mentor)}>
+                  <div className="vc-photo"><PhotoImg src={mentor.photo} name={mentor.name} /></div>
+                  <div className="vc-body">
+                    <h2>{mentor.name}{verified && <BadgeCheck size={20} aria-label="Verified mentor" />}</h2>
+                    {mentor.qualification && <p className="vc-line"><GraduationCap size={16} /><span>{mentor.qualification}</span></p>}
+                    {mentor.experience && <p className="vc-line"><Briefcase size={16} /><span>{mentor.experience}</span></p>}
                     {mentor.expertise.length > 0 && (
-                      <ul className="mk-tags">
+                      <ul className="vc-tags">
                         {mentor.expertise.slice(0, 3).map((skill) => <li key={skill}>{skill}</li>)}
-                        {mentor.expertise.length > 3 && <li className="mk-more">+{mentor.expertise.length - 3}</li>}
+                        {mentor.expertise.length > 3 && <li className="vc-more">+{mentor.expertise.length - 3}</li>}
                       </ul>
                     )}
+                    {(mentor.location || mentor.mode) && (
+                      <div className="vc-meta">
+                        {mentor.location && <span><MapPin size={15} />{mentor.location}</span>}
+                        {mentor.mode && <span className={`vc-mode${mentor.mode === "Offline" ? " is-offline" : ""}`}><i />{mentor.mode}</span>}
+                      </div>
+                    )}
                   </div>
-                  {mentorProjects[0] && (
-                    <div className="mk-project">
-                      <span className="mk-project-img">{mentorProjects[0].image ? <img src={mentorProjects[0].image} alt="" /> : <Layers3 size={18} />}</span>
-                      <span className="mk-project-body">
-                        <small>{mentorProjects.length > 1 ? `Leads ${mentorProjects.length} projects` : "Leads a project"}</small>
-                        <strong>{mentorProjects[0].title}</strong>
-                      </span>
-                    </div>
-                  )}
-                  <div className="mk-foot">
-                    <span className="mk-meta">
-                      {mentor.location && <span><MapPin size={14} />{mentor.location}</span>}
-                      <span><Layers3 size={14} />{mentorProjects.length} {mentorProjects.length === 1 ? "project" : "projects"}</span>
-                    </span>
-                    <button className="mk-link" aria-label={`View ${mentor.name}'s profile`}>View profile <ArrowRight size={15} /></button>
+                  <div className="vc-foot">
+                    {mentor.linkedin && <LinkedInLink className="vc-li" href={mentor.linkedin} name={mentor.name} />}
+                    <button className="vc-view" aria-label={`View ${mentor.name}'s profile`}>View profile <ArrowRight size={16} /></button>
                   </div>
                 </article>
               );
@@ -1074,8 +1128,7 @@ function CurriculumContent({ items }: { items: string[] }) {
 }
 
 function Avatar({ name, photo, size = "small" }: { name: string; photo?: string; size?: "small" | "large" }) {
-  const initials = name.split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase();
-  return <span className={`avatar avatar-${size}`}>{photo ? <img src={photo} alt="" /> : <span>{initials}</span>}</span>;
+  return <span className={`avatar avatar-${size}`}><PhotoImg src={photo} name={name} /></span>;
 }
 
 function MentorProfilePage({ mentor, projects, verified, others, onBack, onMentor, onProject, onRequest }: { mentor: Mentor; projects: Project[]; verified: boolean; others: Mentor[]; onBack: () => void; onMentor: (mentor: Mentor) => void; onProject: (project: Project) => void; onRequest: () => void }) {
@@ -1085,13 +1138,8 @@ function MentorProfilePage({ mentor, projects, verified, others, onBack, onMento
     return () => window.removeEventListener("keydown", handleKey);
   }, [onBack]);
 
-  const initialsOf = (name: string) => name.split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase();
   // Every value below comes straight from the mentors / projects API. Short values sit in the side column, long ones get a row.
   const headline = mentor.qualification;
-  const facts: { label: string; value: string; icon: "pin" | "layers" }[] = [
-    mentor.location ? { label: "Based in", value: mentor.location, icon: "pin" as const } : null,
-    projects.length > 0 ? { label: "Projects led", value: String(projects.length), icon: "layers" as const } : null,
-  ].filter((item): item is NonNullable<typeof item> => Boolean(item));
   const skills = mentor.expertise;
 
   return (
@@ -1104,38 +1152,66 @@ function MentorProfilePage({ mentor, projects, verified, others, onBack, onMento
             <header className="pf-intro">
               <h1>{mentor.name}{verified && <BadgeCheck size={30} aria-label="Verified mentor" />}</h1>
               {headline && <p className="pf-role">{headline}</p>}
-              {mentor.experience && <p className="pf-exp"><Clock size={18} /><span>{mentor.experience}</span></p>}
+              {(mentor.linkedin || mentor.mode) && (
+                <div className="pf-badges">
+                  {mentor.mode && <span className={`vc-mode${mentor.mode === "Offline" ? " is-offline" : ""}`}><i />{mentor.mode}</span>}
+                  {mentor.linkedin && <LinkedInLink className="pf-li" href={mentor.linkedin} name={mentor.name} label="LinkedIn profile" />}
+                </div>
+              )}
+              <dl className="pf-stats">
+                {mentor.location && <div><span className="pf-stat-icon"><MapPin size={18} /></span><dt>Based in</dt><dd>{mentor.location}</dd></div>}
+                {projects.length > 0 && <div><span className="pf-stat-icon"><Layers3 size={18} /></span><dt>Projects led</dt><dd>{projects.length}</dd></div>}
+                {skills.length > 0 && <div><span className="pf-stat-icon"><Lightbulb size={18} /></span><dt>Expertise</dt><dd>{skills.length} {skills.length === 1 ? "topic" : "topics"}</dd></div>}
+              </dl>
             </header>
 
+            {[mentor.bio, mentor.experience, skills.length > 0, mentor.helpAreas.length > 0, projects.length > 0].filter(Boolean).length >= 3 && <nav className="pf-nav" aria-label="Profile sections">
+              {mentor.bio && <button type="button" onClick={() => jumpTo("pf-about")}>About</button>}
+              {mentor.experience && <button type="button" onClick={() => jumpTo("pf-experience")}>Experience</button>}
+              {skills.length > 0 && <button type="button" onClick={() => jumpTo("pf-expertise")}>Expertise</button>}
+              {mentor.helpAreas.length > 0 && <button type="button" onClick={() => jumpTo("pf-help")}>How I can help</button>}
+              {projects.length > 0 && <button type="button" onClick={() => jumpTo("pf-projects")}>Projects</button>}
+            </nav>}
+
             {mentor.bio && (
-              <section className="pf-section">
-                <h2>About {mentor.name.split(/\s+/)[0]}</h2>
+              <section className="pf-section" id="pf-about">
+                <h2><span className="pf-sec-icon"><BookOpen size={18} /></span>About {mentor.name.split(/\s+/)[0]}</h2>
                 <p className="pf-about">{mentor.bio}</p>
               </section>
             )}
 
+            {mentor.experience && (
+              <section className="pf-section" id="pf-experience">
+                <h2><span className="pf-sec-icon"><Clock size={18} /></span>Experience</h2>
+                <ol className="pf-timeline">
+                  <li><span className="pf-dot" /><small>Professional experience</small><p>{mentor.experience}</p></li>
+                  {mentor.qualification && mentor.qualification !== headline && <li><span className="pf-dot" /><small>Education and qualification</small><p>{mentor.qualification}</p></li>}
+                </ol>
+              </section>
+            )}
+
             {skills.length > 0 && (
-              <section className="pf-section">
-                <h2>Ask {mentor.name.split(/\s+/)[0]} about</h2>
+              <section className="pf-section" id="pf-expertise">
+                <h2><span className="pf-sec-icon"><Compass size={18} /></span>Ask {mentor.name.split(/\s+/)[0]} about</h2>
                 <ul className="pf-topics">{skills.map((skill) => <li key={skill}><Check size={16} />{skill}</li>)}</ul>
               </section>
             )}
 
             {mentor.helpAreas.length > 0 && (
-              <section className="pf-section">
-                <h2>Where {mentor.name.split(/\s+/)[0]} can help</h2>
+              <section className="pf-section" id="pf-help">
+                <h2><span className="pf-sec-icon"><Users size={18} /></span>Where {mentor.name.split(/\s+/)[0]} can help</h2>
                 <ul className="pf-topics">{mentor.helpAreas.map((area) => <li key={area}><Check size={16} />{area}</li>)}</ul>
               </section>
             )}
 
             {projects.length > 0 && (
-              <section className="pf-section">
-                <h2>{projects.length === 1 ? "Project you can join" : "Projects you can join"}</h2>
+              <section className="pf-section" id="pf-projects">
+                <h2><span className="pf-sec-icon"><Layers3 size={18} /></span>{projects.length === 1 ? "Project you can join" : "Projects you can join"}</h2>
                 <ul className="pf-projects">
                   {projects.map((project) => (
                     <li key={project.id}>
                       <button onClick={() => onProject(project)}>
-                        <span className="pf-project-img">{project.image ? <img src={project.image} alt="" /> : <Layers3 size={28} />}</span>
+                        <span className="pf-project-img">{project.image ? <img src={project.image} alt="" loading="lazy" /> : <Layers3 size={28} />}</span>
                         <span className="pf-project-body">
                           {project.category && <small>{project.category}</small>}
                           <strong>{project.title}</strong>
@@ -1155,16 +1231,13 @@ function MentorProfilePage({ mentor, projects, verified, others, onBack, onMento
           </div>
 
           <aside className="pf-card">
-            <div className="pf-photo">
-              {mentor.photo ? <img src={mentor.photo} alt={mentor.name} /> : <span aria-hidden="true">{initialsOf(mentor.name)}</span>}
-            </div>
+            <div className="pf-photo"><PhotoImg src={mentor.photo} name={mentor.name} /></div>
             <div className="pf-card-body">
-              {facts.length > 0 && (
-                <dl className="pf-facts">
-                  {facts.map((fact) => <div key={fact.label}><dt>{fact.icon === "pin" ? <MapPin size={16} /> : <Layers3 size={16} />}{fact.label}</dt><dd>{fact.value}</dd></div>)}
-                </dl>
-              )}
+              <p className="pf-card-name">{mentor.name}</p>
+              {headline && <p className="pf-card-role">{headline}</p>}
+              {verified && <p className="pf-card-verified"><BadgeCheck size={16} />Verified mentor</p>}
               <button className="pf-cta" onClick={onRequest}>Request mentorship</button>
+              {projects.length > 0 && <button type="button" className="pf-cta-alt" onClick={() => jumpTo("pf-projects")}>See projects</button>}
             </div>
           </aside>
         </div>
@@ -1176,7 +1249,7 @@ function MentorProfilePage({ mentor, projects, verified, others, onBack, onMento
               {others.slice(0, 3).map((other) => (
                 <li key={other.id}>
                   <button onClick={() => onMentor(other)}>
-                    <span className="mpf-mini">{other.photo ? <img src={other.photo} alt="" /> : <span>{initialsOf(other.name)}</span>}</span>
+                    <span className="mpf-mini"><PhotoImg src={other.photo} name={other.name} /></span>
                     <span className="mpf-mini-body"><strong>{other.name}</strong>{other.qualification && <span>{other.qualification}</span>}</span>
                   </button>
                 </li>
