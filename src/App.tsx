@@ -761,8 +761,8 @@ function MentorDirectory({
                     {mentor.experience && <p className="vc-line"><Briefcase size={16} /><span>{mentor.experience}</span></p>}
                     {mentor.expertise.length > 0 && (
                       <ul className="vc-tags">
-                        {mentor.expertise.slice(0, 3).map((skill) => <li key={skill}>{skill}</li>)}
-                        {mentor.expertise.length > 3 && <li className="vc-more">+{mentor.expertise.length - 3}</li>}
+                        {mentor.expertise.slice(0, 2).map((skill) => <li key={skill}>{skill}</li>)}
+                        {mentor.expertise.length > 2 && <li className="vc-more">+{mentor.expertise.length - 2}</li>}
                       </ul>
                     )}
                     {(mentor.location || mentor.mode) && (
