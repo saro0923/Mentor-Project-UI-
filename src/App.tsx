@@ -15,6 +15,7 @@ import {
   Layers3,
   Lightbulb,
   LoaderCircle,
+  MapPin,
   Menu,
   Palette,
   Search,
@@ -618,6 +619,14 @@ const projectsOf = (mentor: Mentor, projects: Project[]) =>
 // The mentors endpoint has no verified flag; the projects endpoint does (mentorVerified), so use that.
 const isMentorVerified = (mentor: Mentor, projects: Project[]) => mentor.verified || projectsOf(mentor, projects).some((project) => project.mentorVerified);
 
+const COVER_TONES = ["#065f46", "#0b5563", "#1f5a45", "#33524a"];
+function coverTone(id: string | number) {
+  const text = String(id);
+  let sum = 0;
+  for (let i = 0; i < text.length; i += 1) sum += text.charCodeAt(i);
+  return COVER_TONES[sum % COVER_TONES.length];
+}
+
 function MentorDirectory({
   mentors,
   projects,
@@ -682,22 +691,37 @@ function MentorDirectory({
               const role = mentor.qualification;
               const verified = isMentorVerified(mentor, projects);
               return (
-                <article className="mk-card" key={mentor.id} onClick={() => onOpen(mentor)}>
-                  <div className="mk-top">
-                    <span className="mk-photo">
-                      {mentor.photo ? <img src={mentor.photo} alt="" /> : <span>{mentor.name.split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase()}</span>}
-                    </span>
-                    <div className="mk-id">
-                      <h2>{mentor.name}{verified && <BadgeCheck size={16} aria-label="Verified mentor" />}</h2>
-                      {role && <p>{role}</p>}
-                    </div>
+                <article className="mk-card" key={mentor.id} style={{ "--cv": coverTone(mentor.id) } as React.CSSProperties} onClick={() => onOpen(mentor)}>
+                  <div className="mk-cover" aria-hidden="true" />
+                  <span className="mk-photo">
+                    {mentor.photo ? <img src={mentor.photo} alt="" /> : <span>{mentor.name.split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase()}</span>}
+                  </span>
+                  <div className="mk-main">
+                    <h2>{mentor.name}{verified && <BadgeCheck size={17} aria-label="Verified mentor" />}</h2>
+                    {role && <p className="mk-role">{role}</p>}
+                    {mentor.expertise.length > 0 && (
+                      <ul className="mk-tags">
+                        {mentor.expertise.slice(0, 3).map((skill) => <li key={skill}>{skill}</li>)}
+                        {mentor.expertise.length > 3 && <li className="mk-more">+{mentor.expertise.length - 3}</li>}
+                      </ul>
+                    )}
                   </div>
-                  <dl className="mk-facts">
-                    {mentor.location && <div><dt>Based in</dt><dd>{mentor.location}</dd></div>}
-                    <div><dt>Projects</dt><dd>{mentorProjects.length}</dd></div>
-                    {mentor.expertise.length > 0 && <div className="mk-wide"><dt>Expertise</dt><dd>{mentor.expertise.slice(0, 3).join(", ")}{mentor.expertise.length > 3 ? ` +${mentor.expertise.length - 3}` : ""}</dd></div>}
-                  </dl>
-                  <button className="mk-link" aria-label={`View ${mentor.name}'s profile`}>View profile <ArrowRight size={15} /></button>
+                  {mentorProjects[0] && (
+                    <div className="mk-project">
+                      <span className="mk-project-img">{mentorProjects[0].image ? <img src={mentorProjects[0].image} alt="" /> : <Layers3 size={18} />}</span>
+                      <span className="mk-project-body">
+                        <small>{mentorProjects.length > 1 ? `Leads ${mentorProjects.length} projects` : "Leads a project"}</small>
+                        <strong>{mentorProjects[0].title}</strong>
+                      </span>
+                    </div>
+                  )}
+                  <div className="mk-foot">
+                    <span className="mk-meta">
+                      {mentor.location && <span><MapPin size={14} />{mentor.location}</span>}
+                      <span><Layers3 size={14} />{mentorProjects.length} {mentorProjects.length === 1 ? "project" : "projects"}</span>
+                    </span>
+                    <button className="mk-link" aria-label={`View ${mentor.name}'s profile`}>View profile <ArrowRight size={15} /></button>
+                  </div>
                 </article>
               );
             })}
@@ -1055,7 +1079,6 @@ function Avatar({ name, photo, size = "small" }: { name: string; photo?: string;
 }
 
 function MentorProfilePage({ mentor, projects, verified, others, onBack, onMentor, onProject, onRequest }: { mentor: Mentor; projects: Project[]; verified: boolean; others: Mentor[]; onBack: () => void; onMentor: (mentor: Mentor) => void; onProject: (project: Project) => void; onRequest: () => void }) {
-  const [showAllSkills, setShowAllSkills] = useState(false);
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => { if (event.key === "Escape") onBack(); };
     window.addEventListener("keydown", handleKey);
@@ -1065,80 +1088,64 @@ function MentorProfilePage({ mentor, projects, verified, others, onBack, onMento
   const initialsOf = (name: string) => name.split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase();
   // Every value below comes straight from the mentors / projects API. Short values sit in the side column, long ones get a row.
   const headline = mentor.qualification;
-  const facts: { label: string; value: string }[] = [
-    mentor.location ? { label: "Based in", value: mentor.location } : null,
-    projects.length > 0 ? { label: "Projects led", value: String(projects.length) } : null,
-  ].filter((item): item is { label: string; value: string } => Boolean(item));
+  const facts: { label: string; value: string; icon: "pin" | "layers" }[] = [
+    mentor.location ? { label: "Based in", value: mentor.location, icon: "pin" as const } : null,
+    projects.length > 0 ? { label: "Projects led", value: String(projects.length), icon: "layers" as const } : null,
+  ].filter((item): item is NonNullable<typeof item> => Boolean(item));
   const skills = mentor.expertise;
-  const visibleSkills = showAllSkills ? skills : skills.slice(0, 8);
 
   return (
     <section className="mpf">
       <div className="mpf-wrap">
         <button className="mpf-back" onClick={onBack}><ArrowLeft size={16} /> Back to mentors</button>
 
-        <div className="mpf-layout">
-          <div className="mpf-photo">
-            {mentor.photo ? <img src={mentor.photo} alt={mentor.name} /> : <span aria-hidden="true">{initialsOf(mentor.name)}</span>}
-          </div>
+        <div className="pf-grid" style={{ "--cv": coverTone(mentor.id) } as React.CSSProperties}>
+          <div className="pf-main">
+            <header className="pf-intro">
+              <h1>{mentor.name}{verified && <BadgeCheck size={30} aria-label="Verified mentor" />}</h1>
+              {headline && <p className="pf-role">{headline}</p>}
+              {mentor.experience && <p className="pf-exp"><Clock size={18} /><span>{mentor.experience}</span></p>}
+            </header>
 
-          <header className="mpf-head">
-            <div>
-              <h1>{mentor.name}{verified && <BadgeCheck size={24} aria-label="Verified mentor" />}</h1>
-              {headline && <p className={headline.length > 60 ? "is-long" : undefined}>{headline}</p>}
-              {mentor.experience && <div className="mpf-exp"><span>Experience</span><p>{mentor.experience}</p></div>}
-            </div>
-            {skills.length > 0 && <ul className="mpf-tags mpf-head-tags">{skills.slice(0, 4).map((skill) => <li key={skill}>{skill}</li>)}{skills.length > 4 && <li className="mpf-more-tag">+{skills.length - 4} more</li>}</ul>}
-          </header>
-
-          <aside className="mpf-side">
-            <button className="mpf-cta" onClick={onRequest}>Request mentorship</button>
-            {facts.length > 0 && (
-              <dl className="mpf-facts">
-                {facts.map((fact) => <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}
-              </dl>
-            )}
-          </aside>
-
-          <div className="mpf-body">
             {mentor.bio && (
-              <section className="mpf-row">
-                <h2>About</h2>
-                <p className="mpf-about">{mentor.bio}</p>
+              <section className="pf-section">
+                <h2>About {mentor.name.split(/\s+/)[0]}</h2>
+                <p className="pf-about">{mentor.bio}</p>
               </section>
             )}
-            {skills.length > 4 && (
-              <section className="mpf-row">
-                <h2>All expertise</h2>
-                <div>
-                  <ul className="mpf-tags">{visibleSkills.map((skill) => <li key={skill}>{skill}</li>)}</ul>
-                  {skills.length > 8 && <button className="mpf-toggle" onClick={() => setShowAllSkills((show) => !show)}>{showAllSkills ? "Show fewer" : `Show all ${skills.length}`}</button>}
-                </div>
+
+            {skills.length > 0 && (
+              <section className="pf-section">
+                <h2>Ask {mentor.name.split(/\s+/)[0]} about</h2>
+                <ul className="pf-topics">{skills.map((skill) => <li key={skill}><Check size={16} />{skill}</li>)}</ul>
               </section>
             )}
+
             {mentor.helpAreas.length > 0 && (
-              <section className="mpf-row">
-                <h2>Can help with</h2>
-                <ul className="mpf-tags">{mentor.helpAreas.map((area) => <li key={area}>{area}</li>)}</ul>
+              <section className="pf-section">
+                <h2>Where {mentor.name.split(/\s+/)[0]} can help</h2>
+                <ul className="pf-topics">{mentor.helpAreas.map((area) => <li key={area}><Check size={16} />{area}</li>)}</ul>
               </section>
             )}
+
             {projects.length > 0 && (
-              <section className="mpf-row">
-                <h2>Projects</h2>
-                <ul className="mpf-projects">
+              <section className="pf-section">
+                <h2>{projects.length === 1 ? "Project you can join" : "Projects you can join"}</h2>
+                <ul className="pf-projects">
                   {projects.map((project) => (
                     <li key={project.id}>
                       <button onClick={() => onProject(project)}>
-                        <span className="mpf-project-img">{project.image ? <img src={project.image} alt="" /> : <Layers3 size={24} />}</span>
-                        <span className="mpf-project-body">
+                        <span className="pf-project-img">{project.image ? <img src={project.image} alt="" /> : <Layers3 size={28} />}</span>
+                        <span className="pf-project-body">
+                          {project.category && <small>{project.category}</small>}
                           <strong>{project.title}</strong>
-                          {project.category && <span>{project.category}</span>}
-                          <span className="mpf-project-meta">
+                          <span className="pf-project-meta">
                             {project.duration && <span>{project.duration}</span>}
                             <span>{compactFee(project.fee)}</span>
                             {project.seats && <span className="mpf-seats"><i />{project.seats} seats left</span>}
                           </span>
                         </span>
+                        <ArrowRight size={18} className="pf-project-go" />
                       </button>
                     </li>
                   ))}
@@ -1146,6 +1153,20 @@ function MentorProfilePage({ mentor, projects, verified, others, onBack, onMento
               </section>
             )}
           </div>
+
+          <aside className="pf-card">
+            <div className="pf-photo">
+              {mentor.photo ? <img src={mentor.photo} alt={mentor.name} /> : <span aria-hidden="true">{initialsOf(mentor.name)}</span>}
+            </div>
+            <div className="pf-card-body">
+              {facts.length > 0 && (
+                <dl className="pf-facts">
+                  {facts.map((fact) => <div key={fact.label}><dt>{fact.icon === "pin" ? <MapPin size={16} /> : <Layers3 size={16} />}{fact.label}</dt><dd>{fact.value}</dd></div>)}
+                </dl>
+              )}
+              <button className="pf-cta" onClick={onRequest}>Request mentorship</button>
+            </div>
+          </aside>
         </div>
 
         {others.length > 0 && (
