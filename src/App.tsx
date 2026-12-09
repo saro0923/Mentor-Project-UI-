@@ -1207,8 +1207,7 @@ function MentorProfilePage({ mentor, projects, verified, others, onBack, onMento
                   {mentor.linkedin && <LinkedInLink className="pf-li" href={mentor.linkedin} name={mentor.name} label="LinkedIn profile" />}
                 </div>
               )}
-              {(mentor.helpAreas.length > 0 || rated.length > 0) && <dl className="pf-snap-facts">
-                {mentor.helpAreas.length > 0 && <div><dt>Can help with</dt><dd>{mentor.helpAreas.length} {mentor.helpAreas.length === 1 ? "area" : "areas"}</dd></div>}
+              {rated.length > 0 && <dl className="pf-snap-facts">
                 {rated.length > 0 && <div><dt>Student rating</dt><dd>{average.toFixed(1)} / 5 ({rated.length})</dd></div>}
               </dl>}
               {verified && <p className="pf-card-verified"><BadgeCheck size={16} />Verified mentor</p>}
