@@ -19,16 +19,20 @@ import {
   LoaderCircle,
   MapPin,
   Menu,
+  MessageSquareQuote,
   Palette,
   Search,
   Send,
   Sparkles,
+  Star,
   Timer,
   Users,
   X,
 } from "lucide-react";
 
 type JsonRecord = Record<string, unknown>;
+
+type Feedback = { id: string; author: string; text: string; rating: number; date: string; project: string };
 
 type Mentor = {
   id: string;
@@ -45,6 +49,7 @@ type Mentor = {
   expertise: string[];
   helpAreas: string[];
   verified: boolean;
+  feedback: Feedback[];
   raw: JsonRecord;
 };
 
@@ -139,6 +144,22 @@ const unique = (items: string[]): string[] => {
 };
 
 // Maps one record from GET /api/v1/mentors/public. Nothing is invented: a field the API does not send stays empty.
+const normalizeFeedback = (value: unknown): Feedback[] => {
+  if (!Array.isArray(value)) return [];
+  return value.map((item, index) => {
+    const source = record(item);
+    const rating = Number(firstValue(source, ["rating", "stars", "score"]));
+    return {
+      id: text(firstValue(source, ["id", "_id", "feedbackId"]), `feedback-${index}`),
+      author: text(firstValue(source, ["studentName", "name", "author", "reviewer", "createdBy", "userName"])),
+      text: text(firstValue(source, ["comment", "feedback", "message", "review", "text", "description"])),
+      rating: Number.isFinite(rating) ? Math.min(Math.max(Math.round(rating), 0), 5) : 0,
+      date: formatDate(firstValue(source, ["createdAt", "date", "submittedAt", "createdOn"])),
+      project: text(firstValue(source, ["projectTitle", "projectName", "project"])),
+    };
+  }).filter((entry) => entry.text);
+};
+
 const normalizeMentor = (source: JsonRecord, index: number): Mentor => {
   const qualification = text(firstValue(source, ["qualification", "designation", "jobTitle", "role", "position"]));
   return {
@@ -156,6 +177,7 @@ const normalizeMentor = (source: JsonRecord, index: number): Mentor => {
     expertise: unique([...strings(firstValue(source, ["skillsExpertise", "expertise", "skills", "specializations", "areasOfExpertise"])), ...strings(source.interests)]),
     helpAreas: unique(strings(source.studentHelpAreas)),
     verified: firstValue(source, ["verified", "isVerified", "isApproved"]) === true,
+    feedback: normalizeFeedback(firstValue(source, ["feedbacks", "feedback", "reviews", "testimonials", "studentFeedback", "studentFeedbacks"])),
     raw: source,
   };
 };
@@ -661,6 +683,34 @@ function jumpTo(id: string) {
   document.getElementById(id)?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
 }
 
+function GooeySearch({ value, onChange }: { value: string; onChange: (next: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const expanded = open || value.length > 0;
+  const toggle = () => {
+    if (expanded && value) { onChange(""); inputRef.current?.focus(); return; }
+    const next = !open;
+    setOpen(next);
+    if (next) window.setTimeout(() => inputRef.current?.focus(), 120);
+  };
+  return (
+    <div className={`gs${expanded ? " is-open" : ""}`} role="search">
+      <svg className="gs-defs" width="0" height="0" aria-hidden="true" focusable="false">
+        <defs>
+          <filter id="gs-goo">
+            <feGaussianBlur in="SourceGraphic" stdDeviation="6" result="blur" />
+            <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -9" result="goo" />
+            <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+          </filter>
+        </defs>
+      </svg>
+      <div className="gs-goo" aria-hidden="true"><span className="gs-pill" /><span className="gs-drop" /><span className="gs-blob" /></div>
+      <input ref={inputRef} className="gs-input" value={value} onChange={(event) => onChange(event.target.value)} onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} onKeyDown={(event) => { if (event.key === "Escape") { onChange(""); setOpen(false); inputRef.current?.blur(); } }} placeholder="Search mentors" aria-label="Search mentors" tabIndex={expanded ? 0 : -1} />
+      <button type="button" className="gs-btn" onMouseDown={(event) => event.preventDefault()} onClick={toggle} aria-label={expanded && value ? "Clear search" : "Search mentors"}>{expanded && value ? <X size={17} /> : <Search size={18} />}</button>
+    </div>
+  );
+}
+
 function PhotoImg({ src, name }: { src?: string; name: string }) {
   const [failed, setFailed] = useState(false);
   const [position, setPosition] = useState("50% 25%");
@@ -724,10 +774,7 @@ function MentorDirectory({
 
         <div className="mentor-directory-toolbar">
           <p className="directory-count">{loading ? "Loading mentors" : `${visibleMentors.length} ${visibleMentors.length === 1 ? "mentor" : "mentors"}`}</p>
-          <label className="search-field">
-            <Search size={17} />
-            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search mentors" aria-label="Search mentors" />
-          </label>
+          <GooeySearch value={search} onChange={setSearch} />
         </div>
 
         {loading ? (
@@ -1139,6 +1186,8 @@ function MentorProfilePage({ mentor, projects, verified, others, onBack, onMento
 
   // Every value below comes straight from the mentors / projects API. Short values sit in the side column, long ones get a row.
   const headline = mentor.qualification;
+  const rated = mentor.feedback.filter((entry) => entry.rating > 0);
+  const average = rated.length ? rated.reduce((sum, entry) => sum + entry.rating, 0) / rated.length : 0;
   const skills = mentor.expertise;
 
   return (
@@ -1147,19 +1196,31 @@ function MentorProfilePage({ mentor, projects, verified, others, onBack, onMento
         <button className="mpf-back" onClick={onBack}><ArrowLeft size={16} /> Back to mentors</button>
 
         <div className="pf-grid" style={{ "--cv": coverTone(mentor.id) } as React.CSSProperties}>
-          <div className="pf-main">
-            <header className="pf-intro">
-              <h1>{mentor.name}{verified && <BadgeCheck size={30} aria-label="Verified mentor" />}</h1>
-              {headline && <p className="pf-role">{headline}</p>}
-              {(mentor.linkedin || mentor.mode) && (
+          <aside className="pf-card pf-snap">
+            <div className="pf-photo"><PhotoImg src={mentor.photo} name={mentor.name} /></div>
+            <div className="pf-card-body">
+              <h1 className="pf-card-name">{mentor.name}{verified && <BadgeCheck size={22} aria-label="Verified mentor" />}</h1>
+              {headline && <p className="pf-card-role">{headline}</p>}
+              {(mentor.mode || mentor.linkedin) && (
                 <div className="pf-badges">
                   {mentor.mode && <span className={`vc-mode${mentor.mode === "Offline" ? " is-offline" : ""}`}><i />{mentor.mode}</span>}
                   {mentor.linkedin && <LinkedInLink className="pf-li" href={mentor.linkedin} name={mentor.name} label="LinkedIn profile" />}
                 </div>
               )}
+              {(mentor.helpAreas.length > 0 || rated.length > 0) && <dl className="pf-snap-facts">
+                {mentor.helpAreas.length > 0 && <div><dt>Can help with</dt><dd>{mentor.helpAreas.length} {mentor.helpAreas.length === 1 ? "area" : "areas"}</dd></div>}
+                {rated.length > 0 && <div><dt>Student rating</dt><dd>{average.toFixed(1)} / 5 ({rated.length})</dd></div>}
+              </dl>}
+              {verified && <p className="pf-card-verified"><BadgeCheck size={16} />Verified mentor</p>}
+              <button className="pf-cta" onClick={onRequest}>Request mentorship</button>
+              {projects.length > 0 && <button type="button" className="pf-cta-alt" onClick={() => jumpTo("pf-projects")}>Projects led by {mentor.name.split(/\s+/)[0]}</button>}
+            </div>
+          </aside>
+          <div className="pf-main">
+            <header className="pf-intro">
               <dl className="pf-stats">
                 {mentor.location && <div><span className="pf-stat-icon"><MapPin size={18} /></span><dt>Based in</dt><dd>{mentor.location}</dd></div>}
-                {projects.length > 0 && <div><span className="pf-stat-icon"><Layers3 size={18} /></span><dt>Projects led</dt><dd>{projects.length}</dd></div>}
+                {projects.length > 0 && <button type="button" className="pf-stat-btn" onClick={() => jumpTo("pf-projects")}><span className="pf-stat-icon"><Layers3 size={18} /></span><dt>Projects led</dt><dd>{projects.length}</dd></button>}
                 {skills.length > 0 && <div><span className="pf-stat-icon"><Lightbulb size={18} /></span><dt>Expertise</dt><dd>{skills.length} {skills.length === 1 ? "topic" : "topics"}</dd></div>}
               </dl>
             </header>
@@ -1168,7 +1229,8 @@ function MentorProfilePage({ mentor, projects, verified, others, onBack, onMento
               {mentor.bio && <button type="button" onClick={() => jumpTo("pf-about")}>About</button>}
               {mentor.experience && <button type="button" onClick={() => jumpTo("pf-experience")}>Experience</button>}
               {skills.length > 0 && <button type="button" onClick={() => jumpTo("pf-expertise")}>Expertise</button>}
-              {mentor.helpAreas.length > 0 && <button type="button" onClick={() => jumpTo("pf-help")}>How I can help</button>}
+              {mentor.helpAreas.length > 0 && <button type="button" onClick={() => jumpTo("pf-help")}>How {mentor.name.split(/\s+/)[0]} can help</button>}
+              {mentor.feedback.length > 0 && <button type="button" onClick={() => jumpTo("pf-feedback")}>Feedback</button>}
               {projects.length > 0 && <button type="button" onClick={() => jumpTo("pf-projects")}>Projects</button>}
             </nav>}
 
@@ -1198,14 +1260,46 @@ function MentorProfilePage({ mentor, projects, verified, others, onBack, onMento
 
             {mentor.helpAreas.length > 0 && (
               <section className="pf-section" id="pf-help">
-                <h2><span className="pf-sec-icon"><Users size={18} /></span>Where {mentor.name.split(/\s+/)[0]} can help</h2>
+                <h2><span className="pf-sec-icon"><Users size={18} /></span>How {mentor.name.split(/\s+/)[0]} can help you</h2>
                 <ul className="pf-topics">{mentor.helpAreas.map((area) => <li key={area}><Check size={16} />{area}</li>)}</ul>
               </section>
             )}
 
+            <section className="pf-section pf-feedback" id="pf-feedback">
+              <h2><span className="pf-sec-icon"><MessageSquareQuote size={18} /></span>Student feedback</h2>
+              {mentor.feedback.length > 0 ? (
+                <>
+                  {rated.length > 0 && (
+                    <div className="fb-summary">
+                      <strong>{average.toFixed(1)}</strong>
+                      <span className="fb-stars" aria-label={`${average.toFixed(1)} out of 5`}>{[1, 2, 3, 4, 5].map((n) => <Star key={n} size={16} className={n <= Math.round(average) ? "on" : ""} />)}</span>
+                      <small>{rated.length} {rated.length === 1 ? "rating" : "ratings"}</small>
+                    </div>
+                  )}
+                  <ul className="fb-list">
+                    {mentor.feedback.map((entry) => (
+                      <li key={entry.id} className="fb-item">
+                        <p>{entry.text}</p>
+                        <footer>
+                          <span className="fb-avatar">{entry.author ? entry.author.charAt(0).toUpperCase() : "S"}</span>
+                          <span><strong>{entry.author || "Student"}</strong>{(entry.project || entry.date) && <small>{[entry.project, entry.date].filter(Boolean).join(" · ")}</small>}</span>
+                          {entry.rating > 0 && <span className="fb-stars sm" aria-label={`${entry.rating} out of 5`}>{[1, 2, 3, 4, 5].map((n) => <Star key={n} size={13} className={n <= entry.rating ? "on" : ""} />)}</span>}
+                        </footer>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <div className="fb-empty">
+                  <MessageSquareQuote size={22} />
+                  <p><strong>No feedback yet</strong><span>What students say about {mentor.name.split(/\s+/)[0]} after joining a project will show up here.</span></p>
+                </div>
+              )}
+            </section>
+
             {projects.length > 0 && (
               <section className="pf-section" id="pf-projects">
-                <h2><span className="pf-sec-icon"><Layers3 size={18} /></span>{projects.length === 1 ? "Project you can join" : "Projects you can join"}</h2>
+                <h2><span className="pf-sec-icon"><Layers3 size={18} /></span>Projects led by {mentor.name.split(/\s+/)[0]}</h2>
                 <ul className="pf-projects">
                   {projects.map((project) => (
                     <li key={project.id}>
@@ -1229,16 +1323,6 @@ function MentorProfilePage({ mentor, projects, verified, others, onBack, onMento
             )}
           </div>
 
-          <aside className="pf-card">
-            <div className="pf-photo"><PhotoImg src={mentor.photo} name={mentor.name} /></div>
-            <div className="pf-card-body">
-              <p className="pf-card-name">{mentor.name}</p>
-              {headline && <p className="pf-card-role">{headline}</p>}
-              {verified && <p className="pf-card-verified"><BadgeCheck size={16} />Verified mentor</p>}
-              <button className="pf-cta" onClick={onRequest}>Request mentorship</button>
-              {projects.length > 0 && <button type="button" className="pf-cta-alt" onClick={() => jumpTo("pf-projects")}>See projects</button>}
-            </div>
-          </aside>
         </div>
 
         {others.length > 0 && (
