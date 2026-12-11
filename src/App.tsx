@@ -18,7 +18,6 @@ import {
   ChevronDown,
   GraduationCap,
   Clock,
-  Code2,
   Compass,
   Layers3,
   Lightbulb,
@@ -27,10 +26,8 @@ import {
   MapPin,
   Menu,
   MessageSquareQuote,
-  Palette,
   Search,
   Send,
-  Sparkles,
   Star,
   Timer,
   Users,
@@ -94,7 +91,6 @@ const HERO_SLIDES = [
   { badge: "Verified Mentors", title: "Build a real project with a mentor in 12 weeks.", body: "A focused program for students who want to explore a serious question, learn through doing, and complete a meaningful project with individual mentor guidance.", image: "hero-1.jpg", flip: false, facts: ["12 weeks", "Weekly mentor guidance", "Real-world projects"], secondary: true },
   { badge: "Verified Profiles", title: "Great minds deserve great mentors.", body: "Connect with curious young learners, guide real world projects, and help students turn their ideas into meaningful achievements.", image: "hero-2.jpg", flip: true, facts: ["Empowering student inquiry, design, and innovation worldwide."], secondary: false },
 ];
-const categories = ["All projects", "Design & Creativity", "Technology", "Entrepreneurship", "Science"];
 
 const record = (value: unknown): JsonRecord =>
   value !== null && typeof value === "object" && !Array.isArray(value) ? (value as JsonRecord) : {};
@@ -269,16 +265,6 @@ const compactFee = (value: string): string => {
   return Number.isNaN(numeric) || !numeric ? value : `₹${new Intl.NumberFormat("en-IN").format(numeric)}`;
 };
 
-const categoryIcon = (category: string) => {
-  const value = category.toLowerCase();
-  if (value.includes("tech") || value.includes("code")) return Code2;
-  if (value.includes("science")) return Lightbulb;
-  if (value.includes("business") || value.includes("entrepreneur")) return Compass;
-  return Palette;
-};
-
-const categoryTone = (index: number) => ["mint", "lavender", "peach", "blue"][index % 4];
-
 function App() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [mentors, setMentors] = useState<Mentor[]>([]);
@@ -288,7 +274,7 @@ function App() {
   const [mentorLoading, setMentorLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [slide, setSlide] = useState(0);
-  const [slidePaused, setSlidePaused] = useState(false);
+  const [slidePaused] = useState(false);
   const [level, setLevel] = useState("");
   const [levelOpen, setLevelOpen] = useState(false);
   const homeRef = useRef<HTMLDivElement>(null);
@@ -743,48 +729,6 @@ function HomeProjectCard({ project, onOpen }: { project: Project; onOpen: () => 
   );
 }
 
-function ProjectCard({
-  project,
-  index,
-  mentor,
-  onOpen,
-  onMentor,
-}: {
-  project: Project;
-  index: number;
-  mentor?: Mentor;
-  onOpen: () => void;
-  onMentor: () => void;
-}) {
-  const Icon = categoryIcon(project.category);
-  return (
-    <article className="project-card">
-      <button className={`project-visual visual-${categoryTone(index)}`} onClick={onOpen} aria-label={`View ${project.title}`}>
-        {project.image ? <img src={project.image} alt="" /> : <ProjectArtwork category={project.category} index={index} />}
-        <div className="visual-topline"><span className="visual-index">PROJECT / {String(index + 1).padStart(2, "0")}</span><span className="visual-arrow"><ArrowUpRight size={17} /></span></div>
-        {project.category && <span className="visual-category"><Icon size={13} />{project.category}</span>}
-      </button>
-      <div className="project-card-body">
-        <div className="card-badges">{project.mode && <span className="mode-badge"><span />{project.mode}</span>}{project.seats && <span className="seats-badge">{project.seats} seats left</span>}</div>
-        <button className="project-title" onClick={onOpen}>{project.title}</button>
-        {project.summary && <p className="project-summary">{project.summary}</p>}
-        {(mentor?.name || project.mentorName) && (
-          <div className="card-mentor-row">
-            <button className="mentor-chip" onClick={onMentor} disabled={!mentor}>
-              <Avatar name={mentor?.name || project.mentorName} photo={mentor?.photo} size="small" />
-              <span>Mentored by <strong>{mentor?.name || project.mentorName}</strong></span>
-              {project.mentorVerified && <BadgeCheck className="verified-mini" size={14} />}
-            </button>
-          </div>
-        )}
-        <div className="card-divider" />
-        <div className="card-meta">{project.startDate ? <span><CalendarDays size={15} />{project.startDate}</span> : <span />}<span className="card-fee">{compactFee(project.fee)}</span></div>
-        <button className="card-cta" onClick={onOpen}>View project <ArrowRight size={16} /></button>
-      </div>
-    </article>
-  );
-}
-
 const projectsOf = (mentor: Mentor, projects: Project[]) =>
   projects.filter((project) => project.mentorId === mentor.id || (mentor.name && project.mentorName.toLowerCase() === mentor.name.toLowerCase()));
 // The mentors endpoint has no verified flag; the projects endpoint does (mentorVerified), so use that.
@@ -975,22 +919,6 @@ function MentorDirectory({
   );
 }
 
-function ProjectArtwork({ category, index }: { category: string; index: number }) {
-  const Icon = categoryIcon(category);
-  return (
-    <div className={`artwork artwork-${index % 4}`}>
-      <div className="artwork-grid" />
-      <div className="artwork-shape shape-large"><Icon size={42} strokeWidth={1.3} /></div>
-      <div className="artwork-shape shape-small"><Sparkles size={16} /></div>
-      <div className="artwork-label">{category.toUpperCase()} / STUDIO</div>
-      <div className="artwork-number">{String(index + 1).padStart(2, "0")}</div>
-    </div>
-  );
-}
-
-function ProjectSkeleton() {
-  return <div className="skeleton-card"><div className="skeleton-visual shimmer" /><div className="skeleton-lines"><i className="shimmer" /><i className="shimmer" /><i className="shimmer" /><i className="shimmer" /></div></div>;
-}
 
 function ProjectDetails({
   project,
