@@ -265,3 +265,30 @@ html.lenis,html.lenis body{height:auto}
 .kx-chip-1{left:0;bottom:30%}
 .kx-chip-3{left:6%;bottom:6%}
 @media (max-width:960px){.kx-photos{min-height:0;aspect-ratio:1/1.02;max-width:480px}}
+/* ===== unslop pass: quiet chrome ===== */
+.k12home{--paper:#f6f8f6;--mint:#e6f1eb;--line:#dde5e0;--shadow:0 1px 2px rgba(20,30,26,.06),0 12px 28px -16px rgba(20,30,26,.22)}
+.kx-hero{background:var(--paper)}
+.kx-bg,.kx-orb,.kx-dots-bg,.kx-chip,.kx-q{display:none!important}
+.kx-badge i{animation:none}
+.kx-ph-b{animation:none}
+.kx-ph{box-shadow:var(--shadow)}
+.kx-cc{box-shadow:var(--shadow)}
+.kx-badge{box-shadow:none}
+.kx-btn-solid{box-shadow:none}
+.kx-track{box-shadow:none}
+.kx-tile,.kx-video{box-shadow:var(--shadow)}
+.kx-tile:hover{transform:translateY(-3px);box-shadow:var(--shadow)}
+.kx-tile:hover img{transform:none}
+.kx-video:hover img{transform:none}
+.kx-node{box-shadow:none}
+.kx-kicker,.kx-tag{display:block;height:auto;padding:0;background:none;border-radius:0;font-size:14px;font-weight:500;color:var(--brand);margin:0 0 16px}
+.kx-head .kx-kicker{margin-bottom:12px}
+.kx-slide h1,.kx-pin-copy h2,.kx-journey-head h2,.kx-sec h2,.kx-cta h2,.kx-brochure h3,.kx-mentor h3,.kx-step h3{font-weight:600}
+.kx-chip,.kx-badge,.kx-faq-item button,.kx-btn,.kx-file b,.kx-cc figcaption{font-weight:500}
+.kx-badge{height:32px;font-size:13px}
+.kx-cta{background:var(--mint)}
+.kx-cta h2{letter-spacing:-.04em}
+.kx-file a{background:var(--brand)}
+.kx-faq-item.kx-open em{transform:none}
+.kx-cc figcaption{box-shadow:none;border:1px solid var(--line)}
+@media (prefers-reduced-motion:no-preference){.kx-slide.is-active .kx-w{animation-duration:.6s}}
